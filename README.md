@@ -1,91 +1,104 @@
-# homelab
+# Homelab Architecture
 
-THis is a simple description of my homelab architecture
+En samlet oversigt over infrastruktur, netværk, identitetsstyring (SSO/MFA) og tjenester i mit homelab.
 
-# Components
+---
 
-1. Proxmox, a 2 server cluster
-   1. Based on
-      1. Lenovo thinkcenter 720
-         1. 16GB ram
-         1. 256 gb nvme disk formatted zfs raid0
-         1. 256 gb ssd disk formatted zfs raid0
-         1. Software
-            1. pve-manager/9.3.1/4cbab754a7da645d
-            1. Proxmox VE updates Non production-ready repository enabled!
-      1. Lenovo Thinkcenter 900
-         1. 16GB ram
-         1. 1024 gb nvme disk formatted zfs raid0
-         1. Software
-            1. pve-manager/9.3.1/4cbab754a7da645d
-            1. Proxmox VE updates Non production-ready repository enabled!
-      1. Raspberry PI 4
-         1. 8 GB ram
-         1. 512 GB NVME disk
-         1. Software
-            1. Raspos 64 bit
-            1. Quorum til proxmox
-            1. NFS til fileshare
-            1. Ser2net til at dele Conbee II zigbee device via TCP
-1. Network
-   1. TPLink router C9
-   2. Manages all network components for LXC's and VMs
-      1. No Internet is published, except through cloudflare 
-   4. DHCP
-      1. RAnge 192.168.0.100-199
-         1. Fixed leases
-             1. 192.168.0.125 keycloak
-             2. 192.168.0.159 ssitest2
-             3. 192.168.0.112 solarplanet
-             4. 192.168.0.183 ubuntumain
-             5. 192.168.0.151 homeassistant
-   1. Fixed IPs
-      1.  192.168.0.1 TPLink rounter and DNS
-      2.  192.168.0.5 pve900 Proxmox node
-      3.  192.168.0.6 pve720 proxmox node
-      4.  192.168.0.7 Raspberry PI  
-1. Cloudflare
-   1. Tunnel defined for
-      1. ha.kaaber.org, used for homeassistant
-      1. pve.kaaber.org, used for pve access - requires google login
-      1. auth.kaaber.org - used for keycloak
-   1. Cloudflared - currently running on homeassistant
-1. Keycloak
-    1. Runnung as a LXC
-    2. Running HA with ZFS replication  
-    1. Used to ensure login for alle external services
-       1. Realm: kaaber
-       2. Clients
-          1. proxmox - combined with cloudflare restricted access and standard pve OIDC login
-          1. homeassistant - with HA OIDC marketplace by christiaangoossens
-             1. Not complete yet
-             1. Login is working!
-             1. TODO. 
-                1. A way to ensure that admins can only used OIDC login when remote
-                1. Phone app must work when remote using OIDC login
-                2. Konfiguration til HA med ZFS replikering
-    1. TODO
-       2. Setting up SSH access to various systems     
-1. Homeassistant
-    1. Running as a VM
-      2. Running HA with ZFS replication  
-      1. Controling 
-         1. Solplanet Solar Energy system through evcc
-         1. zigbee devices through TCP proxy on raspberry
-         1. ESP32 buttons
-         1. Wiz Devices
-         1. 2 teslas using teslamate
-     1. Using
-        1. EVCC as an add-on
-           1. Teslamate
-           1. Solplanet
-           1. Easee home charger
-1. Ubuntumain
-    1. Running as a VM
-      2. Running HA with ZFS replication  
-    1. Running docker
-       1. Teslamate
-1. Backup
-   1. ZFS replication on major PVE services
-   2. TODO. PBS for backup to the NFS share on raspberry
-       
+## 1. Compute & Storage (Proxmox Cluster)
+
+Et 2-node Proxmox VE cluster understøttet af en Raspberry Pi 4 som QDevice (quorum), delt storage og Zigbee-proxy.
+
+### Hardware & Noder
+* **pve900 (Lenovo ThinkCentre M900)** – `192.168.0.5`
+  * **CPU/RAM:** 16 GB RAM
+  * **Storage:** 1 TB NVMe (ZFS RAID0)
+  * **Software:** `pve-manager/9.3.1` (No-Subscription / Test repository aktiveret)
+* **pve720 (Lenovo ThinkCentre M720)** – `192.168.0.6`
+  * **CPU/RAM:** 16 GB RAM
+  * **Storage:** 256 GB NVMe (ZFS RAID0) + 256 GB SSD (ZFS RAID0)
+  * **Software:** `pve-manager/9.3.1` (No-Subscription / Test repository aktiveret)
+* **Raspberry Pi 4 (Hjælpenode)** – `192.168.0.7`
+  * **CPU/RAM:** 8 GB RAM
+  * **Storage:** 512 GB NVMe
+  * **Software:** Raspberry Pi OS (64-bit)
+  * **Roller:**
+    * Proxmox Corosync QDevice (sikrer quorum ved 2-node cluster)
+    * NFS-server til delt filstorage og kommende backups
+    * `ser2net` TCP-proxy til ConBee II Zigbee-dongle
+
+---
+
+## 2. Netværk & IP-oversigt
+
+* **Router & DNS:** TP-Link Archer C9 (`192.168.0.1`)
+* **Subnet:** `192.168.0.0/24` (DHCP-range: `192.168.0.100–199`)
+* **Ekstern eksponering:** Ingen åbne porte i routeren (ingen port-forwarding). Al ekstern adgang sker udelukkende via **Cloudflare Tunnel**.
+
+| IP-adresse | Type | Hostname / Enhed | Beskrivelse |
+| :--- | :--- | :--- | :--- |
+| `192.168.0.1` | Statisk | TP-Link C9 | Gateway & lokal DNS |
+| `192.168.0.5` | Statisk | `pve900` | Proxmox Node 1 |
+| `192.168.0.6` | Statisk | `pve720` | Proxmox Node 2 |
+| `192.168.0.7` | Statisk | `raspberrypi` | QDevice, NFS & `ser2net` Zigbee |
+| `192.168.0.112` | DHCP Lease | `solarplanet` | Solplanet inverter / energiovervågning |
+| `192.168.0.125` | DHCP Lease | `keycloak` | Keycloak LXC (Identity Provider) |
+| `192.168.0.151` | DHCP Lease | `homeassistant` | Home Assistant OS VM |
+| `192.168.0.159` | DHCP Lease | `ssitest2` | Test-instans |
+| `192.168.0.183` | DHCP Lease | `ubuntumain` | Ubuntu Docker VM |
+
+---
+
+## 3. Ekstern Adgang & Sikkerhed (Cloudflare + Keycloak)
+
+Al ekstern autentificering bygger på **Identity Brokering**, hvor **Google Workspace** (med tvungen 2FA/MFA) fungerer som øverste Identity Provider bag **Keycloak**.
+
+### Cloudflare Tunnel (`cloudflared`)
+Kører pt. som add-on på Home Assistant (`192.168.0.151`) og eksponerer følgende endpoints:
+* **`ha.kaaber.org`** -> `http://192.168.0.151:8123` (Home Assistant)
+* **`pve.kaaber.org`** -> `https://192.168.0.5:8006` (Proxmox VE – beskyttet af **Cloudflare Access** med krav om Google Workspace-login)
+* **`auth.kaaber.org`** -> `http://192.168.0.125:8080` (Keycloak)
+
+### Keycloak (`192.168.0.125` – LXC)
+* **Tilgængelighed:** Proxmox High Availability (HA) aktiveret med **ZFS Replication** mellem `pve900` og `pve720`.
+* **Realm:** `kaaber`
+* **Upstream IdP:** Google Workspace (*Internal* OAuth-klient låst til eget domæne)
+* **Konfigurerede Clients:**
+  1. **`proxmox`:** Native Proxmox OIDC-integration kombineret med Cloudflare Access.
+  2. **`homeassistant`:** Integreret via HACS-komponenten `hass-oidc-auth` (*christiaangoossens*). Web-login virker.
+
+---
+
+## 4. Virtuelle Maskiner & Tjenester
+
+### Home Assistant (`192.168.0.151` – VM)
+* **Tilgængelighed:** Proxmox High Availability (HA) aktiveret med **ZFS Replication** mellem `pve900` og `pve720`.
+* **Add-ons:**
+  * **Cloudflared:** Styrer tunnelen til Cloudflare.
+  * **evcc:** Energistyring og opladning (integreret med Solplanet, Easee ladeboks og Teslamate).
+* **Enheder & Integrationer:**
+  * Solplanet solcelleanlæg (via evcc)
+  * Easee Home ladeboks (via evcc)
+  * Zigbee-enheder (forbundet til ConBee II via `ser2net` TCP-proxy på Raspberry Pi `192.168.0.7`)
+  * ESP32-knapper & WiZ-lyskilder
+  * 2x Tesla (data via Teslamate)
+
+### Ubuntumain (`192.168.0.183` – VM)
+* **Tilgængelighed:** Proxmox High Availability (HA) aktiveret med **ZFS Replication** mellem `pve900` og `pve720`.
+* **Docker-tjenester:**
+  * **Teslamate:** Logning og telemetri for 2 Teslaer (leverer data til Home Assistant og evcc).
+
+---
+
+## 5. High Availability & Backup
+
+* **ZFS Replication & Proxmox HA:** Kritiske tjenester (`homeassistant`, `ubuntumain` og `keycloak`) replikeres løbende mellem `pve900` og `pve720` via ZFS, så de automatisk kan genstarte på den anden node ved hardwarefejl (da begge noder kører ZFS RAID0 uden lokal disk-redundans).
+
+---
+
+## 6. Roadmap / TODO
+
+* [ ] **Dedikeret Cloudflared LXC:** Flyt `cloudflared` væk fra Home Assistant over i sin egen LXC med Proxmox HA og ZFS-replikering, så ekstern adgang til `pve.kaaber.org` og `auth.kaaber.org` ikke afhænger af, at HA kører.
+* [ ] **Home Assistant fjernadgang:** Lås lokale HA-admin-konti til *Kun lokalt login* (kræver korrekt `trusted_proxies` for Cloudflared), så eksternt login kun kan ske via OIDC.
+* [ ] **Home Assistant Companion App:** Færdiggør OIDC-login på telefon-appen via Device Code Flow (`/auth/oidc/device`).
+* [ ] **SSH med Keycloak & MFA:** Opsæt centraliseret SSH-autentificering (f.eks. via Step-CA eller PAM-OIDC) mod Proxmox-noder, Raspberry Pi og `ubuntumain`.
+* [ ] **Proxmox Backup Server (PBS):** Opsæt PBS med backup-lager på NFS-sharet på Raspberry Pi (`192.168.0.7` – 512 GB NVMe) til fulde snapshots ud over ZFS-replikering.
