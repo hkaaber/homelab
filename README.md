@@ -53,22 +53,6 @@ Et 2-node Proxmox VE cluster understøttet af en Raspberry Pi 4 som QDevice (quo
 
 Al ekstern autentificering bygger på **Identity Brokering**, hvor **Google Workspace** (med tvungen 2FA/MFA) fungerer som øverste Identity Provider bag **Keycloak**.
 
-### Cloudflare Tunnel (`cloudflared`)
-Kører som LXC container(`192.168.0.136`) og eksponerer følgende endpoints:
-* **`ha.kaaber.org`** -> `http://192.168.0.151:8123` (Home Assistant)
-* **`pve.kaaber.org`** -> `https://192.168.0.5:8006` (Proxmox VE – beskyttet af **Cloudflare Access** med krav om Google Workspace-login)
-* **`auth.kaaber.org`** -> `http://192.168.0.125:8080` (Keycloak)
-
-### Keycloak (`192.168.0.125` – LXC)
-* **Tilgængelighed:** Proxmox High Availability (HA) aktiveret med **ZFS Replication** mellem `pve900` og `pve720`.
-* **Realm:** `kaaber`
-* **Upstream IdP:** Google Workspace (*Internal* OAuth-klient låst til eget domæne)
-* **Konfigurerede Clients:**
-  1. **`proxmox`:** Native Proxmox OIDC-integration kombineret med Cloudflare Access.
-  2. **`homeassistant`:** Integreret via HACS-komponenten `hass-oidc-auth` (*christiaangoossens*). Web-login virker.
-
----
-
 ## 4. Virtuelle Maskiner & Tjenester
 
 ### Home Assistant (`192.168.0.151` – VM)
@@ -89,9 +73,18 @@ Kører som LXC container(`192.168.0.136`) og eksponerer følgende endpoints:
 
 ### Cloudflared (`192.168.0.136` – LXC)
 * **Tilgængelighed:** Proxmox High Availability (HA) aktiveret med **ZFS Replication** mellem `pve900` og `pve720`.
-
+Kører som LXC container(`192.168.0.136`) og eksponerer følgende endpoints:
+* **`ha.kaaber.org`** -> `http://192.168.0.151:8123` (Home Assistant)
+* **`pve.kaaber.org`** -> `https://192.168.0.5:8006` (Proxmox VE – beskyttet af **Cloudflare Access** med krav om Google Workspace-login)
+* **`auth.kaaber.org`** -> `http://192.168.0.125:8080` (Keycloak)
+* 
 ### Keycloak (`192.168.0.125` – LXC)
 * **Tilgængelighed:** Proxmox High Availability (HA) aktiveret med **ZFS Replication** mellem `pve900` og `pve720`.
+* **Realm:** `kaaber`
+* **Upstream IdP:** Google Workspace (*Internal* OAuth-klient låst til eget domæne)
+* **Konfigurerede Clients:**
+  1. **`proxmox`:** Native Proxmox OIDC-integration kombineret med Cloudflare Access.
+  2. **`homeassistant`:** Integreret via HACS-komponenten `hass-oidc-auth` (*christiaangoossens*). Web-login virker.
 
 ---
 
